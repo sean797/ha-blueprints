@@ -158,42 +158,70 @@ actions:
               {% else %}
                 {{ expand(window_list) | selectattr('state', 'eq', 'on') | list | length == 0 }}
               {% endif %}
+          - variables:
+              is_daylight: >
+                {% set offset = (sun_offset_minutes | int(0)) * 60 %}
+                {% set now_ts = as_timestamp(now()) %}
+                {% set next_rising = as_timestamp(state_attr('sun.sun', 'next_rising')) %}
+                {% set next_setting = as_timestamp(state_attr('sun.sun', 'next_setting')) %}
+                {% if is_state('sun.sun', 'above_horizon') %}
+                  {% set sunset_ts = next_setting %}
+                  {% if next_rising > next_setting %}
+                    {% set sunrise_ts = next_rising - 86400 %}
+                  {% else %}
+                    {% set sunrise_ts = next_rising %}
+                  {% endif %}
+                {% else %}
+                  {% if next_rising < next_setting %}
+                    {% set sunrise_ts = next_rising %}
+                    {% set sunset_ts = next_setting %}
+                  {% else %}
+                    {% set sunrise_ts = next_rising - 86400 %}
+                    {% set sunset_ts = next_setting - 86400 %}
+                  {% endif %}
+                {% endif %}
+                {% set day_start = sunrise_ts + offset %}
+                {% set day_end = sunset_ts - offset %}
+                {{ day_start <= now_ts <= day_end }}
+              covers_to_open: >
+                {% set ns = namespace(ids=[]) %}
+                {% for c in expand(cover_list) %}
+                  {% set pos = state_attr(c.entity_id, 'current_position') %}
+                  {% if c.state in ['closed'] %}
+                    {% set ns.ids = ns.ids + [c.entity_id] %}
+                  {% elif c.state == 'open' and pos is not none and (pos | int(0)) < 95 %}
+                    {% set ns.ids = ns.ids + [c.entity_id] %}
+                  {% elif c.state not in ['open', 'opening', 'unavailable', 'unknown', 'closed', 'closing'] %}
+                    {% set ns.ids = ns.ids + [c.entity_id] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.ids }}
+              covers_to_close: >
+                {% set ns = namespace(ids=[]) %}
+                {% for c in expand(cover_list) %}
+                  {% set pos = state_attr(c.entity_id, 'current_position') %}
+                  {% if c.state in ['closed', 'closing'] %}
+                  {% elif pos is not none and (pos | int(0)) <= 5 %}
+                  {% else %}
+                    {% set ns.ids = ns.ids + [c.entity_id] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.ids }}
           - choose:
               - conditions:
                   - condition: template
-                    value_template: >
-                      {% set offset = (sun_offset_minutes | int(0)) * 60 %}
-                      {% set now_ts = as_timestamp(now()) %}
-                      {% set next_rising = as_timestamp(state_attr('sun.sun', 'next_rising')) %}
-                      {% set next_setting = as_timestamp(state_attr('sun.sun', 'next_setting')) %}
-                      {% if is_state('sun.sun', 'above_horizon') %}
-                        {% set sunset_ts = next_setting %}
-                        {% if next_rising > next_setting %}
-                          {% set sunrise_ts = next_rising - 86400 %}
-                        {% else %}
-                          {% set sunrise_ts = next_rising %}
-                        {% endif %}
-                      {% else %}
-                        {% if next_rising < next_setting %}
-                          {% set sunrise_ts = next_rising %}
-                          {% set sunset_ts = next_setting %}
-                        {% else %}
-                          {% set sunrise_ts = next_rising - 86400 %}
-                          {% set sunset_ts = next_setting - 86400 %}
-                        {% endif %}
-                      {% endif %}
-                      {% set day_start = sunrise_ts + offset %}
-                      {% set day_end = sunset_ts - offset %}
-                      {{ day_start <= now_ts <= day_end }}
+                    value_template: "{{ is_daylight and covers_to_open | length > 0 }}"
                 sequence:
                   - action: cover.open_cover
                     target:
-                      entity_id: !input covers
-              - conditions: []
+                      entity_id: "{{ covers_to_open }}"
+              - conditions:
+                  - condition: template
+                    value_template: "{{ not is_daylight and covers_to_close | length > 0 }}"
                 sequence:
                   - action: cover.close_cover
                     target:
-                      entity_id: !input covers
+                      entity_id: "{{ covers_to_close }}"
 
 mode: queued
 max: 5
