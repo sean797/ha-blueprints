@@ -1,5 +1,6 @@
 blueprint:
   name: Motion-driven cover (sun offset)
+  source_url: https://raw.githubusercontent.com/sean797/ha-blueprints/refs/heads/main/motion_sun_cover.yaml
   description: >
     On motion, open covers during daylight (sunrise + offset through sunset − offset)
     and close them at night. Skips action when any configured window is open or while
