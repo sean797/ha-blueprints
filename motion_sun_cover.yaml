@@ -68,26 +68,10 @@ blueprint:
           step: 1
           mode: slider
           unit_of_measurement: min
-    manual_override_detection:
-      name: Manual override detection
-      description: >
-        Shelly and similar covers often change current_position without changing
-        open/closed state. Use "Shelly / position" if manual moves are not detected.
-      default: standard
-      selector:
-        select:
-          mode: dropdown
-          options:
-            - label: Standard (context-based)
-              value: standard
-            - label: Shelly / position changes
-              value: shelly_position
-
 variables:
   window_list: !input windows
   cover_list: !input covers
   sun_offset_minutes: !input sun_offset
-  override_detection: !input manual_override_detection
 
 triggers:
   - id: motion_detected
@@ -134,11 +118,7 @@ actions:
               {% else %}
                 {% set ctx = trigger.context %}
                 {% set pid = ctx.parent_id | default(none, true) %}
-                {% if override_detection == 'shelly_position' and trigger.attribute == 'current_position' %}
-                  true
-                {% else %}
-                  {{ pid is none or pid == '' }}
-                {% endif %}
+                {{ pid is none or pid == '' }}
               {% endif %}
         sequence:
           - action: timer.start
