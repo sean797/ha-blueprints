@@ -41,8 +41,8 @@ cover_motion_targets:
     - variables:
         target_ids: >
           {% set ns = namespace(ids=[]) %}
-          {% set closed_pct = closed_threshold | int(5) %}
-          {% set open_pct = open_threshold | int(95) %}
+          {% set closed_pct = closed_threshold | default(5) | int %}
+          {% set open_pct = open_threshold | default(95) | int %}
           {% for eid in covers %}
             {% set st = states[eid].state %}
             {% set pos = state_attr(eid, 'current_position') %}
