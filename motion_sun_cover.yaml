@@ -116,9 +116,13 @@ actions:
                   {{ hit and (pid is none or pid == '') }}
                 {% endif %}
               {% else %}
-                {% set ctx = trigger.context %}
-                {% set pid = ctx.parent_id | default(none, true) %}
-                {{ pid is none or pid == '' }}
+                {% if trigger.to_state.state in ['opening'] %}
+                  false
+                {% else %}
+                  {% set ctx = trigger.to_state.context %}
+                  {% set pid = ctx.parent_id | default(none, true) %}
+                  {{ pid is none or pid == '' }}
+                {% endif %}
               {% endif %}
         sequence:
           - action: timer.start
