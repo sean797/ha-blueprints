@@ -80,21 +80,12 @@ blueprint:
               value: standard
             - label: Shelly / position changes
               value: shelly_position
-    close_on_motion_after_dark:
-      name: Close on motion after dark
-      description: >
-        When enabled, motion after dark closes covers that are not already closed.
-        When disabled, motion at night does nothing (daytime open-on-motion still runs).
-      default: false
-      selector:
-        boolean:
 
 variables:
   window_list: !input windows
   cover_list: !input covers
   sun_offset_minutes: !input sun_offset
   override_detection: !input manual_override_detection
-  close_at_night: !input close_on_motion_after_dark
 
 triggers:
   - id: motion_detected
@@ -195,64 +186,14 @@ actions:
                       {% set day_end = sunset_ts - offset %}
                       {{ day_start <= now_ts <= day_end }}
                 sequence:
-                  - condition: template
-                    value_template: >
-                      {% set ns = namespace(need=false) %}
-                      {% for c in expand(cover_list) %}
-                        {% set pos = state_attr(c.entity_id, 'current_position') %}
-                        {% if c.state in ['closed'] %}
-                          {% set ns.need = true %}
-                        {% elif c.state == 'open' and pos is not none and (pos | int(0)) < 95 %}
-                          {% set ns.need = true %}
-                        {% elif c.state not in ['open', 'opening', 'unavailable', 'unknown', 'closed', 'closing'] %}
-                          {% set ns.need = true %}
-                        {% endif %}
-                      {% endfor %}
-                      {{ ns.need }}
                   - action: cover.open_cover
                     target:
-                      entity_id: >
-                        {% set ns = namespace(ids=[]) %}
-                        {% for c in expand(cover_list) %}
-                          {% set pos = state_attr(c.entity_id, 'current_position') %}
-                          {% if c.state in ['closed'] %}
-                            {% set ns.ids = ns.ids + [c.entity_id] %}
-                          {% elif c.state == 'open' and pos is not none and (pos | int(0)) < 95 %}
-                            {% set ns.ids = ns.ids + [c.entity_id] %}
-                          {% elif c.state not in ['open', 'opening', 'unavailable', 'unknown', 'closed', 'closing'] %}
-                            {% set ns.ids = ns.ids + [c.entity_id] %}
-                          {% endif %}
-                        {% endfor %}
-                        {{ ns.ids }}
-              - conditions:
-                  - condition: template
-                    value_template: "{{ close_at_night }}"
+                      entity_id: !input covers
+              - conditions: []
                 sequence:
-                  - condition: template
-                    value_template: >
-                      {% set ns = namespace(need=false) %}
-                      {% for c in expand(cover_list) %}
-                        {% set pos = state_attr(c.entity_id, 'current_position') %}
-                        {% if c.state not in ['closed', 'closing'] %}
-                          {% if pos is none or (pos | int(0)) > 5 %}
-                            {% set ns.need = true %}
-                          {% endif %}
-                        {% endif %}
-                      {% endfor %}
-                      {{ ns.need }}
                   - action: cover.close_cover
                     target:
-                      entity_id: >
-                        {% set ns = namespace(ids=[]) %}
-                        {% for c in expand(cover_list) %}
-                          {% set pos = state_attr(c.entity_id, 'current_position') %}
-                          {% if c.state in ['closed', 'closing'] %}
-                          {% elif pos is not none and (pos | int(0)) <= 5 %}
-                          {% else %}
-                            {% set ns.ids = ns.ids + [c.entity_id] %}
-                          {% endif %}
-                        {% endfor %}
-                        {{ ns.ids }}
+                      entity_id: !input covers
 
-mode: single
-max_exceeded: silent
+mode: queued
+max: 5
