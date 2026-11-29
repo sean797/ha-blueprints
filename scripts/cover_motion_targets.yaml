@@ -1,0 +1,80 @@
+cover_motion_targets:
+  alias: Cover motion targets
+  description: >
+    Open or close only covers not already at target. Position at or below
+    closed threshold counts as closed (default 5%).
+  mode: restart
+  fields:
+    covers:
+      name: Covers
+      required: true
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: cover
+    action:
+      name: Action
+      required: true
+      selector:
+        select:
+          options:
+            - open
+            - close
+    closed_threshold:
+      name: Closed threshold (%)
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 20
+          step: 1
+    open_threshold:
+      name: Open threshold (%)
+      default: 95
+      selector:
+        number:
+          min: 80
+          max: 100
+          step: 1
+  sequence:
+    - variables:
+        target_ids: >
+          {% set ns = namespace(ids=[]) %}
+          {% set closed_pct = closed_threshold | int(5) %}
+          {% set open_pct = open_threshold | int(95) %}
+          {% for eid in covers %}
+            {% set st = states[eid].state %}
+            {% set pos = state_attr(eid, 'current_position') %}
+            {% if action == 'open' %}
+              {% if st == 'closed' %}
+                {% set ns.ids = ns.ids + [eid] %}
+              {% elif st == 'open' and pos is not none and (pos | int(0)) < open_pct %}
+                {% set ns.ids = ns.ids + [eid] %}
+              {% elif st not in ['open', 'opening', 'unavailable', 'unknown', 'closed', 'closing'] %}
+                {% set ns.ids = ns.ids + [eid] %}
+              {% endif %}
+            {% elif action == 'close' %}
+              {% if st in ['closed', 'closing'] %}
+              {% elif pos is not none and (pos | int(0)) <= closed_pct %}
+              {% else %}
+                {% set ns.ids = ns.ids + [eid] %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.ids }}
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ action == 'open' and target_ids | length > 0 }}"
+          sequence:
+            - action: cover.open_cover
+              target:
+                entity_id: "{{ target_ids }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ action == 'close' and target_ids | length > 0 }}"
+          sequence:
+            - action: cover.close_cover
+              target:
+                entity_id: "{{ target_ids }}"

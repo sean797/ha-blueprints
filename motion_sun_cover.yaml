@@ -3,7 +3,8 @@ blueprint:
   description: >
     On motion, open covers during daylight (sunrise + offset through sunset − offset)
     and close them at night. Skips action when any configured window is open or while
-    a manual-override timer is running after a user-adjusted cover move.
+    a manual-override timer is running after a user-adjusted cover move. Requires
+    script.cover_motion_targets (scripts/cover_motion_targets.yaml in the repo).
   domain: automation
   input:
     motion_sensors:
@@ -183,45 +184,23 @@ actions:
                 {% set day_start = sunrise_ts + offset %}
                 {% set day_end = sunset_ts - offset %}
                 {{ day_start <= now_ts <= day_end }}
-              covers_to_open: >
-                {% set ns = namespace(ids=[]) %}
-                {% for c in expand(cover_list) %}
-                  {% set pos = state_attr(c.entity_id, 'current_position') %}
-                  {% if c.state in ['closed'] %}
-                    {% set ns.ids = ns.ids + [c.entity_id] %}
-                  {% elif c.state == 'open' and pos is not none and (pos | int(0)) < 95 %}
-                    {% set ns.ids = ns.ids + [c.entity_id] %}
-                  {% elif c.state not in ['open', 'opening', 'unavailable', 'unknown', 'closed', 'closing'] %}
-                    {% set ns.ids = ns.ids + [c.entity_id] %}
-                  {% endif %}
-                {% endfor %}
-                {{ ns.ids }}
-              covers_to_close: >
-                {% set ns = namespace(ids=[]) %}
-                {% for c in expand(cover_list) %}
-                  {% set pos = state_attr(c.entity_id, 'current_position') %}
-                  {% if c.state in ['closed', 'closing'] %}
-                  {% elif pos is not none and (pos | int(0)) <= 5 %}
-                  {% else %}
-                    {% set ns.ids = ns.ids + [c.entity_id] %}
-                  {% endif %}
-                {% endfor %}
-                {{ ns.ids }}
           - choose:
               - conditions:
                   - condition: template
-                    value_template: "{{ is_daylight and covers_to_open | length > 0 }}"
+                    value_template: "{{ is_daylight }}"
                 sequence:
-                  - action: cover.open_cover
-                    target:
-                      entity_id: "{{ covers_to_open }}"
+                  - action: script.cover_motion_targets
+                    data:
+                      covers: !input covers
+                      action: open
               - conditions:
                   - condition: template
-                    value_template: "{{ not is_daylight and covers_to_close | length > 0 }}"
+                    value_template: "{{ not is_daylight }}"
                 sequence:
-                  - action: cover.close_cover
-                    target:
-                      entity_id: "{{ covers_to_close }}"
+                  - action: script.cover_motion_targets
+                    data:
+                      covers: !input covers
+                      action: close
 
 mode: queued
 max: 5
